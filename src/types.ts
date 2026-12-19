@@ -1,4 +1,4 @@
-import type { CarColor } from './colors'
+import type { CarColor, CarModel } from './models'
 
 export interface HassEntity {
   entity_id: string
@@ -15,10 +15,17 @@ export interface HassEntityRegistryEntry {
   translation_key?: string | null
 }
 
+// Entry of the device registry as exposed to the frontend.
+export interface HassDevice {
+  id?: string
+  model?: string | null
+}
+
 // Minimal slice of the `hass` object the card relies on.
 export interface HomeAssistant {
   states: Record<string, HassEntity | undefined>
   entities?: Record<string, HassEntityRegistryEntry | undefined>
+  devices?: Record<string, HassDevice | undefined>
   language?: string
   locale?: { language: string }
   callService(
@@ -53,6 +60,8 @@ export type ChargeLayout = (typeof CHARGE_LAYOUTS)[number]
 export interface RenaultR5CardConfig {
   type: string
   name?: string
+  // Defaults to `r5`; `color` must be one of the model's colours.
+  model?: CarModel
   color?: CarColor
   // Both default to every item; an item also needs its entity to be set.
   show_info?: InfoItem[]

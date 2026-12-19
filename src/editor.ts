@@ -1,8 +1,9 @@
 import { LitElement, html, nothing } from 'lit'
-import { CAR_COLORS, DEFAULT_COLOR } from './colors'
 import { EDITOR_TYPE } from './const'
 import { language, localize } from './localize'
 import type { StringKey } from './localize'
+import { CAR_MODELS, DEFAULT_MODEL, carColors, defaultColor, isColorOf, modelName } from './models'
+import type { CarModel } from './models'
 import {
   BUTTON_ITEMS,
   BUTTONS_POSITIONS,
@@ -40,7 +41,7 @@ const CHARGE_ENTITIES = [
   'charge_total_cost_entity',
 ].map((name) => ({ name, selector: entity('sensor') }))
 
-export function buildSchema(hass?: HomeAssistant) {
+export function buildSchema(hass?: HomeAssistant, model: CarModel = DEFAULT_MODEL) {
   const options = (prefix: string, values: readonly string[]) =>
     values.map((value) => ({
       value,
@@ -50,8 +51,12 @@ export function buildSchema(hass?: HomeAssistant) {
   return [
     { name: 'name', selector: { text: {} } },
     {
+      name: 'model',
+      selector: { select: { mode: 'dropdown', options: options('model', CAR_MODELS) } },
+    },
+    {
       name: 'color',
-      selector: { select: { mode: 'dropdown', options: options('color', CAR_COLORS) } },
+      selector: { select: { mode: 'dropdown', options: options('color', carColors(model)) } },
     },
     {
       name: 'show_info',
@@ -103,18 +108,18 @@ export class RenaultR5CardEditor extends LitElement {
   declare hass?: HomeAssistant
   declare _config?: RenaultR5CardConfig
 
-  // Rebuilt only when the language changes: ha-form re-renders (and collapses
-  // the entities section) whenever it gets a new schema object.
-  private _schema?: { language: string; schema: ReturnType<typeof buildSchema> }
+  // Rebuilt only when the language or the model changes: ha-form re-renders
+  // (and collapses the entities section) whenever it gets a new schema object.
+  private _schema?: { key: string; schema: ReturnType<typeof buildSchema> }
 
   setConfig(config: RenaultR5CardConfig): void {
     this._config = config
   }
 
-  private _getSchema() {
-    const lang = language(this.hass)
-    if (this._schema?.language !== lang) {
-      this._schema = { language: lang, schema: buildSchema(this.hass) }
+  private _getSchema(model: CarModel) {
+    const key = `${language(this.hass)}|${model}`
+    if (this._schema?.key !== key) {
+      this._schema = { key, schema: buildSchema(this.hass, model) }
     }
     return this._schema.schema
   }
@@ -123,7 +128,7 @@ export class RenaultR5CardEditor extends LitElement {
     ev.stopPropagation()
     this.dispatchEvent(
       new CustomEvent('config-changed', {
-        detail: { config: ev.detail.value },
+        detail: { config: withModel(this._config, ev.detail.value) },
         bubbles: true,
         composed: true,
       })
@@ -133,8 +138,10 @@ export class RenaultR5CardEditor extends LitElement {
   protected render() {
     if (!this.hass || !this._config) return nothing
     // Unset options show their effective default in the form.
+    const model = this._config.model ?? DEFAULT_MODEL
     const data = {
-      color: DEFAULT_COLOR,
+      model,
+      color: defaultColor(model),
       show_info: [...INFO_ITEMS],
       show_buttons: [...BUTTON_ITEMS],
       show_charge: [...CHARGE_ITEMS],
@@ -147,13 +154,28 @@ export class RenaultR5CardEditor extends LitElement {
       <ha-form
         .hass=${this.hass}
         .data=${data}
-        .schema=${this._getSchema()}
+        .schema=${this._getSchema(model)}
         .computeLabel=${(field: { name: string }) =>
           localize(this.hass, `editor.${field.name}` as StringKey) ?? field.name}
         @value-changed=${this._valueChanged}
       ></ha-form>
     `
   }
+}
+
+// After a change of model, drops a colour the new model does not have, and
+// renames a card still bearing the previous model's default name.
+export function withModel(
+  previous: RenaultR5CardConfig | undefined,
+  config: RenaultR5CardConfig
+): RenaultR5CardConfig {
+  const before = previous?.model ?? DEFAULT_MODEL
+  const after = config.model ?? DEFAULT_MODEL
+  if (before === after) return config
+  const next = { ...config }
+  if (next.color !== undefined && !isColorOf(after, next.color)) delete next.color
+  if (next.name === modelName(before)) next.name = modelName(after)
+  return next
 }
 
 if (!customElements.get(EDITOR_TYPE)) {

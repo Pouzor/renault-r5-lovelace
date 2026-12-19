@@ -4,7 +4,7 @@
 
 [![HACS](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz)
 
-A Home Assistant Lovelace card for the electric Renault 5: a picture of the car
+A Home Assistant Lovelace card for the electric Renault 5 and Renault 4: a picture of the car
 in your body colour, battery level, range, charge state, climate, mileage and
 quick actions (start charge, air conditioning, flash lights, horn). Tap a value
 to open its entity; each button shows whether its press went through.
@@ -60,6 +60,7 @@ YAML equivalent:
 ```yaml
 type: custom:renault-r5-card
 name: Renault 5
+model: r5
 color: pop_yellow_black_roof
 show_info: [battery, range, status, hvac, mileage, updated]
 show_buttons: [start_charge, start_ac, flash_lights, horn]
@@ -82,7 +83,8 @@ horn_entity: button.r5_sound_horn
 Entity ids depend on the vehicle name and on the language Home Assistant was in
 when the integration was set up (`sensor.<car>_batterie` in French, for
 instance). When you add the card from the dashboard picker, it fills in the
-entities of your Renault vehicle by itself.
+entities of your Renault vehicle by itself, and picks the Renault 4 picture
+when the vehicle is one.
 
 Every option is optional. An info item or a button is displayed when it is
 listed in `show_info` / `show_buttons` **and** its entity is set (`updated`
@@ -90,8 +92,9 @@ needs no entity of its own).
 
 | Option | Description |
 |---|---|
-| `name` | Card title, defaults to "Renault 5" |
-| `color` | Body colour of the picture, see below. Defaults to `pop_yellow` |
+| `name` | Card title, defaults to "Renault 5" or "Renault 4" |
+| `model` | `r5` (default) for the Renault 5, `r4` for the Renault 4 |
+| `color` | Body colour of the picture, one of the model's, see below. Defaults to `pop_yellow` on the R5, `hauts_de_france_green` on the R4 |
 | `show_info` | Info items to display, any of `battery`, `range`, `status`, `hvac`, `mileage`, `updated`. Defaults to all |
 | `show_buttons` | Buttons to display, in order, any of `start_charge`, `start_ac`, `flash_lights`, `horn`. Defaults to all |
 | `show_charge` | Charging cost figures to display, in order, any of `last_cost`, `last_energy`, `last_distance`, `cost_per_100km`, `consumption`, `total_cost`. Defaults to all — see [Charging costs](#charging-costs) |
@@ -113,6 +116,8 @@ needs no entity of its own).
 
 ### Colours
 
+Renault 5 (`model: r5`):
+
 | `color` | Paint |
 |---|---|
 | `pop_yellow` / `pop_yellow_black_roof` | Pop yellow |
@@ -120,6 +125,18 @@ needs no entity of its own).
 | `pearl_white` / `pearl_white_black_roof` | Pearl white |
 | `midnight_blue` / `midnight_blue_black_roof` | Midnight blue |
 | `slate_grey` / `slate_grey_black_roof` | Slate grey |
+| `starry_black` | Starry black |
+
+Renault 4 (`model: r4`):
+
+| `color` | Paint |
+|---|---|
+| `hauts_de_france_green` / `hauts_de_france_green_black_roof` | Hauts-de-France green |
+| `carmine_red` / `carmine_red_black_roof` | Carmine red |
+| `terracotta_brown` / `terracotta_brown_black_roof` | Terracotta brown |
+| `cloud_blue` / `cloud_blue_black_roof` | Cloud blue |
+| `urban_grey` / `urban_grey_black_roof` | Urban grey |
+| `glacier_white` / `glacier_white_black_roof` | Glacier white |
 | `starry_black` | Starry black |
 
 ### Charging costs
@@ -181,7 +198,7 @@ helpers (`dev/packages/renault_r5.yaml`).
 
 The car pictures in `src/assets/cars/` come from Renault's online configurator.
 They remain the property of Renault and are **not** covered by the MIT license.
-"Renault" and "Renault 5" are trademarks of Renault. This project is an
+"Renault", "Renault 5" and "Renault 4" are trademarks of Renault. This project is an
 independent, community-made card: it is not affiliated with, endorsed by or
 sponsored by Renault. The pictures will be removed on request from the rights
 holder.
