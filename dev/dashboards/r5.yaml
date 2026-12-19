@@ -32,6 +32,19 @@ views:
       - type: grid
         cards:
           - type: custom:renault-r5-card
+            model: r4
+            color: cloud_blue_black_roof
+            battery_entity: sensor.r5_battery
+            range_entity: sensor.r5_battery_autonomy
+            mileage_entity: sensor.r5_mileage
+            charging_entity: binary_sensor.r5_charging
+            plugged_entity: binary_sensor.r5_plugged_in
+            hvac_entity: binary_sensor.r5_hvac
+            start_charge_entity: button.r5_start_charge
+            start_ac_entity: button.r5_start_air_conditioner
+      - type: grid
+        cards:
+          - type: custom:renault-r5-card
             name: Coût et €/100 km seulement
             color: midnight_blue
             show_charge: [last_cost, last_distance, cost_per_100km]

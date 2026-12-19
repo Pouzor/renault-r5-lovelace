@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import '../renault-r5-card'
-import { CAR_COLORS, CAR_IMAGES } from '../colors'
-import { buildSchema } from '../editor'
+import { buildSchema, withModel } from '../editor'
+import { CAR_MODELS, MODELS, carColors, carImage, modelFromDeviceModel } from '../models'
 import { RenaultR5Card } from '../renault-r5-card'
 import type { HomeAssistant, RenaultR5CardConfig } from '../types'
 
@@ -69,6 +69,11 @@ describe('renault-r5-card', () => {
     const invalid = (extra: object) => () =>
       card.setConfig({ type: TYPE, ...extra } as RenaultR5CardConfig)
     expect(invalid({ color: 'pink' })).toThrow(/color/)
+    expect(invalid({ model: 'zoe' })).toThrow(/model/)
+    // A colour of the other model.
+    expect(invalid({ color: 'cloud_blue' })).toThrow(/color "cloud_blue" for model "r5"/)
+    expect(invalid({ model: 'r4', color: 'pop_yellow' })).toThrow(/color "pop_yellow"/)
+    expect(invalid({ model: 'r4', color: 'cloud_blue_black_roof' })).not.toThrow()
     expect(invalid({ show_info: ['speed'] })).toThrow(/show_info/)
     expect(invalid({ show_buttons: 'horn' })).toThrow(/show_buttons/)
     expect(invalid({ buttons_position: 'left' })).toThrow(/buttons_position/)
@@ -143,11 +148,33 @@ describe('renault-r5-card', () => {
 
   it('shows the car in the configured color', async () => {
     const src = (card: RenaultR5Card) => card.shadowRoot!.querySelector('img.car')?.getAttribute('src')
-    expect(src(await mount(makeHass(STATES)))).toBe(CAR_IMAGES.pop_yellow)
+    expect(src(await mount(makeHass(STATES)))).toBe(MODELS.r5.images.pop_yellow)
     expect(src(await mount(makeHass(STATES), { ...CONFIG, color: 'midnight_blue_black_roof' }))).toBe(
-      CAR_IMAGES.midnight_blue_black_roof
+      MODELS.r5.images.midnight_blue_black_roof
     )
-    expect(new Set(Object.values(CAR_IMAGES)).size).toBe(CAR_COLORS.length)
+  })
+
+  it('shows a Renault 4 in its default or configured color', async () => {
+    const car = (card: RenaultR5Card) => card.shadowRoot!.querySelector('img.car')!
+    const r4 = await mount(makeHass(STATES), { ...CONFIG, model: 'r4' })
+    expect(car(r4).getAttribute('src')).toBe(MODELS.r4.images.hauts_de_france_green)
+    expect(car(r4).getAttribute('alt')).toBe('Renault 4')
+    expect(r4.shadowRoot!.querySelector('.name')?.textContent).toBe('Renault 4')
+
+    const red = await mount(makeHass(STATES), { ...CONFIG, model: 'r4', color: 'carmine_red' })
+    expect(car(red).getAttribute('src')).toBe(MODELS.r4.images.carmine_red)
+    // Both models have a starry black paint, each with its own picture.
+    expect(carImage('r4', 'starry_black')).not.toBe(carImage('r5', 'starry_black'))
+  })
+
+  it('has its own picture for every color of every model', () => {
+    for (const model of CAR_MODELS) {
+      for (const color of carColors(model)) {
+        expect(carImage(model, color)).toMatch(new RegExp(`/cars/${model}/${color}\\.webp$`))
+      }
+    }
+    expect(carColors('r5')).toHaveLength(11)
+    expect(carColors('r4')).toHaveLength(13)
   })
 
   it('shows every info item and button by default', async () => {
@@ -567,6 +594,7 @@ describe('getStubConfig', () => {
 
     expect(RenaultR5Card.getStubConfig(hass)).toEqual({
       name: 'Renault 5',
+      model: 'r5',
       color: 'pop_yellow',
       battery_entity: 'sensor.hm494xm_batterie',
       range_entity: 'sensor.hm494xm_autonomie_de_la_batterie',
@@ -615,6 +643,30 @@ describe('getStubConfig', () => {
     })
   })
 
+  it('sets up a Renault 4 when the vehicle is one', () => {
+    const hass = makeHass(
+      { 'sensor.r4_batterie': '80' },
+      {
+        entities: {
+          'sensor.r4_batterie': {
+            entity_id: 'sensor.r4_batterie',
+            platform: 'renault',
+            device_id: 'car',
+          },
+        },
+        devices: { car: { id: 'car', model: 'R4 E-TECH' } },
+      }
+    )
+    expect(RenaultR5Card.getStubConfig(hass)).toMatchObject({
+      name: 'Renault 4',
+      model: 'r4',
+      color: 'hauts_de_france_green',
+    })
+    // Unknown model: a Renault 5, as before.
+    hass.devices!.car!.model = 'ZOE'
+    expect(RenaultR5Card.getStubConfig(hass)).toMatchObject({ name: 'Renault 5', model: 'r5' })
+  })
+
   it('falls back to the default ids without a renault vehicle', () => {
     expect(RenaultR5Card.getStubConfig(makeHass({})).battery_entity).toBe('sensor.r5_battery')
   })
@@ -630,7 +682,11 @@ describe('editor', () => {
         }
       ).selector.select.options
 
-    expect(options('color').map((o) => o.value)).toEqual(CAR_COLORS)
+    expect(options('model')).toEqual([
+      { value: 'r5', label: 'Renault 5' },
+      { value: 'r4', label: 'Renault 4' },
+    ])
+    expect(options('color').map((o) => o.value)).toEqual(carColors('r5'))
     expect(options('color')[0].label).toBe('Jaune pop')
     expect(options('show_info').map((o) => o.value)).toEqual([
       'battery',
@@ -667,5 +723,75 @@ describe('editor', () => {
     expect(schema.find((field) => field.name === 'low_battery_threshold')).toMatchObject({
       selector: { number: { min: 0, max: 100 } },
     })
+  })
+})
+
+describe('editor model', () => {
+  const colorOptions = (model: 'r4' | 'r5', language = 'fr') =>
+    (
+      buildSchema(makeHass({}, { locale: { language } }), model).find(
+        (field) => field.name === 'color'
+      ) as { selector: { select: { options: Array<{ value: string; label: string }> } } }
+    ).selector.select.options
+
+  it('offers the colors of the selected model', () => {
+    expect(colorOptions('r4').map((o) => o.value)).toEqual(carColors('r4'))
+    expect(colorOptions('r4')[1].label).toBe('Vert Hauts-de-France / toit noir')
+    expect(colorOptions('r4', 'en')[2].label).toBe('Carmine red')
+  })
+
+  it('drops a color and a default name that do not fit the new model', () => {
+    const r5 = { type: TYPE, name: 'Renault 5', color: 'pop_green' } as RenaultR5CardConfig
+    expect(withModel(r5, { ...r5, model: 'r4' })).toEqual({ type: TYPE, name: 'Renault 4', model: 'r4' })
+    // A shared colour and a custom name are kept.
+    const mine = { type: TYPE, name: 'Titine', color: 'starry_black' } as RenaultR5CardConfig
+    expect(withModel(mine, { ...mine, model: 'r4' })).toEqual({ ...mine, model: 'r4' })
+    // Any other change leaves the config alone.
+    expect(withModel(r5, { ...r5, name: 'Renault 4' })).toEqual({ ...r5, name: 'Renault 4' })
+  })
+
+  it('sends the adjusted config when the model is changed', async () => {
+    const editor = document.createElement('renault-r5-card-editor') as HTMLElement & {
+      hass: HomeAssistant
+      setConfig(config: RenaultR5CardConfig): void
+    }
+    editor.hass = makeHass({})
+    editor.setConfig({ type: TYPE, name: 'Renault 5', color: 'pop_yellow' })
+    document.body.appendChild(editor)
+    await (editor as unknown as { updateComplete: Promise<unknown> }).updateComplete
+
+    const changed = vi.fn()
+    editor.addEventListener('config-changed', (ev) => changed((ev as CustomEvent).detail.config))
+    const form = editor.shadowRoot!.querySelector('ha-form')!
+    expect((form as unknown as { data: { color: string } }).data.color).toBe('pop_yellow')
+    form.dispatchEvent(
+      new CustomEvent('value-changed', {
+        detail: { value: { type: TYPE, name: 'Renault 5', color: 'pop_yellow', model: 'r4' } },
+      })
+    )
+    expect(changed).toHaveBeenCalledWith({ type: TYPE, name: 'Renault 4', model: 'r4' })
+
+    editor.setConfig({ type: TYPE, name: 'Renault 4', model: 'r4' })
+    await (editor as unknown as { updateComplete: Promise<unknown> }).updateComplete
+    const data = (form as unknown as { data: { color: string } }).data
+    const schema = (form as unknown as { schema: Array<{ name: string; selector?: unknown }> }).schema
+    expect(data.color).toBe('hauts_de_france_green')
+    expect(JSON.stringify(schema.find((f) => f.name === 'color'))).toContain('glacier_white')
+  })
+})
+
+describe('modelFromDeviceModel', () => {
+  it.each([
+    ['R4 E-TECH', 'r4'],
+    ['RENAULT 4 E-Tech électrique', 'r4'],
+    ['R5 E-TECH ELECTRIC', 'r5'],
+    ['Renault 5', 'r5'],
+    ['ZOE', undefined],
+    ['MEGANE E-TECH', undefined],
+    ['R45', undefined],
+    [null, undefined],
+    [undefined, undefined],
+  ])('%s → %s', (model, expected) => {
+    expect(modelFromDeviceModel(model)).toBe(expected)
   })
 })

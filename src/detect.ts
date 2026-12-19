@@ -1,3 +1,5 @@
+import { modelFromDeviceModel } from './models'
+import type { CarModel } from './models'
 import type { HomeAssistant, RenaultR5CardConfig } from './types'
 
 type EntityOption = Extract<keyof RenaultR5CardConfig, `${string}_entity`>
@@ -58,6 +60,13 @@ export function detectEntities(hass?: HomeAssistant): Detected {
     if (option) detected[option] ??= entry.entity_id
   }
   return detected
+}
+
+// Model of the first vehicle created by the core `renault` integration, when
+// its device model names a supported one.
+export function detectModel(hass?: HomeAssistant): CarModel | undefined {
+  const deviceId = firstDevice(hass, 'renault')[0]?.device_id
+  return deviceId ? modelFromDeviceModel(hass?.devices?.[deviceId]?.model) : undefined
 }
 
 // Sensors of the first charge point tracked by EV Charge Cost.

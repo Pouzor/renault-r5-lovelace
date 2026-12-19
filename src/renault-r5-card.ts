@@ -1,9 +1,9 @@
 import { LitElement, css, html, nothing } from 'lit'
-import { CAR_IMAGES, DEFAULT_COLOR } from './colors'
 import { CARD_NAME, CARD_TYPE, CARD_VERSION, EDITOR_TYPE } from './const'
-import { detectChargeEntities, detectEntities } from './detect'
+import { detectChargeEntities, detectEntities, detectModel } from './detect'
 import './editor'
 import { language, localize } from './localize'
+import { DEFAULT_MODEL, carImage, defaultColor, isColorOf, isModel, modelName } from './models'
 import {
   BUTTON_ITEMS,
   BUTTONS_POSITIONS,
@@ -113,9 +113,11 @@ export class RenaultR5Card extends LitElement {
   // and otherwise falls back to the ids it creates for a vehicle named "R5".
   static getStubConfig(hass?: HomeAssistant): Omit<RenaultR5CardConfig, 'type'> {
     const detected = detectEntities(hass)
+    const model = detectModel(hass) ?? DEFAULT_MODEL
     return {
-      name: 'Renault 5',
-      color: DEFAULT_COLOR,
+      name: modelName(model),
+      model,
+      color: defaultColor(model),
       ...(Object.keys(detected).length
         ? detected
         : {
@@ -133,8 +135,11 @@ export class RenaultR5Card extends LitElement {
     if (!config) {
       throw new Error('Invalid configuration')
     }
-    if (config.color !== undefined && !(config.color in CAR_IMAGES)) {
-      throw new Error(`Unknown color "${config.color}"`)
+    if (config.model !== undefined && !isModel(config.model)) {
+      throw new Error(`Unknown model "${config.model}"`)
+    }
+    if (config.color !== undefined && !isColorOf(config.model ?? DEFAULT_MODEL, config.color)) {
+      throw new Error(`Unknown color "${config.color}" for model "${config.model ?? DEFAULT_MODEL}"`)
     }
     assertItems('show_info', config.show_info, INFO_ITEMS)
     assertItems('show_buttons', config.show_buttons, BUTTON_ITEMS)
@@ -537,7 +542,7 @@ export class RenaultR5Card extends LitElement {
     const config = this._config
     if (!config || !this.hass) return nothing
 
-    const name = config.name ?? 'Renault 5'
+    const name = config.name ?? modelName(config.model)
     const battery = Number(this._state(config.battery_entity))
     const hasBattery = Number.isFinite(battery)
     const level = hasBattery ? Math.min(100, Math.max(0, battery)) : 0
@@ -562,7 +567,7 @@ export class RenaultR5Card extends LitElement {
 
         <div class="content">
           <div class="main">
-            <img class="car" src=${CAR_IMAGES[config.color ?? DEFAULT_COLOR]} alt=${name} />
+            <img class="car" src=${carImage(config.model, config.color)} alt=${name} />
             ${compact ? this._renderButtons() : nothing}
 
             ${this._shows('battery') && batteryId
@@ -917,7 +922,7 @@ if (!window.customCards.some((card) => card.type === CARD_TYPE)) {
   window.customCards.push({
     type: CARD_TYPE,
     name: CARD_NAME,
-    description: 'Battery, range, charge state and controls for the electric Renault 5',
+    description: 'Battery, range, charge state and controls for the electric Renault 5 and 4',
     preview: true,
     documentationURL: 'https://github.com/Pouzor/renault-r5-lovelace',
   })
