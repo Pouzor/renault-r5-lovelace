@@ -31,6 +31,7 @@ views:
             charge_total_cost_entity: sensor.recharge_ve_total_cost
       - type: grid
         cards:
+          # The Renault 4 picture, driven by the same fake r5 entities.
           - type: custom:renault-r5-card
             model: r4
             color: cloud_blue_black_roof

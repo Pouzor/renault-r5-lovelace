@@ -783,6 +783,7 @@ describe('editor model', () => {
 describe('modelFromDeviceModel', () => {
   it.each([
     ['R4 E-TECH', 'r4'],
+    ['R4 e-tech', 'r4'], // As reported by the renault integration for an R4.
     ['RENAULT 4 E-Tech électrique', 'r4'],
     ['R5 E-TECH ELECTRIC', 'r5'],
     ['Renault 5', 'r5'],
